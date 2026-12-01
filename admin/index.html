@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#12040a">
+<title>Планеры — админ</title>
+<link rel="icon" type="image/png" sizes="32x32" href="../p/favicon-32.png">
+<link rel="apple-touch-icon" href="../p/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=Marck+Script&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#12040a;--neon:#ff2e6e;--ruby:#d10f55;--rose:#f7c6d4;--ink:#fdeef2;--mute:rgba(253,238,242,.62);--glass:rgba(255,255,255,.055);--line:rgba(255,90,140,.22)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;min-height:100vh;overflow-x:clip}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(60vw 50vh at 85% -5%,rgba(209,15,85,.35),transparent 70%),radial-gradient(50vw 45vh at -10% 40%,rgba(120,10,45,.4),transparent 70%),var(--bg)}
+main{max-width:980px;margin:0 auto;padding:clamp(20px,4vw,48px) max(4vw,14px) 80px}
+h1{margin:0;font:400 clamp(44px,8vw,72px)/1 "Marck Script",cursive;text-shadow:0 0 18px rgba(255,46,110,.6)}
+h2{margin:0;font-size:22px;line-height:1.2}
+.sub{color:var(--mute);margin:6px 0 24px}
+.glass{background:var(--glass);border:1px solid var(--line);border-radius:22px;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.btn{min-height:44px;padding:0 16px;border-radius:13px;border:1px solid var(--line);background:var(--glass);color:var(--ink);font:600 15px Manrope;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none}
+.btn.main{background:linear-gradient(135deg,var(--ruby),var(--neon));border-color:transparent;box-shadow:0 0 18px rgba(255,46,110,.4)}
+.btn.warn{border-color:rgba(255,120,160,.6);color:var(--rose)}
+.btn:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--rose);outline-offset:2px}
+.list{display:grid;gap:14px}
+.grp{padding:18px 20px;display:grid;gap:10px}
+.grp .top{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;justify-content:space-between}
+.meta{font-size:14px;color:var(--mute)}
+.names{font-size:15px}
+.link{font-size:13px;color:var(--rose);overflow-wrap:anywhere}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.ed{padding:20px;display:grid;gap:16px;margin-top:6px}
+label{display:grid;gap:6px;font-size:14px;color:var(--mute)}
+input,textarea{font:16px Manrope;color:var(--ink);background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:12px;padding:10px 14px;min-height:44px;width:100%}
+textarea{min-height:52px;resize:vertical}
+.trow{display:flex;gap:8px}
+.trow .btn{flex:none;min-width:44px;padding:0 12px}
+.sect{display:grid;gap:8px}
+.sect>b{font-size:15px}
+details>summary{cursor:pointer;min-height:40px;display:flex;align-items:center;font-weight:700}
+.focus{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.focus label span{color:var(--rose);font-weight:700}
+.new{margin:26px 0 18px}
+#status{position:sticky;bottom:12px;margin-top:20px;padding:12px 16px;border-radius:14px;background:rgba(40,6,20,.92);border:1px solid var(--line);display:none}
+#status.on{display:block}
+.empty{color:var(--mute);padding:20px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Планеры</h1>
+  <p class="sub">Админка: все группы на одной странице. Эту ссылку не отправляй ученицам.</p>
+  <div class="new"><button class="btn main" id="addGroup">+ Новая группа</button></div>
+  <div id="newBox"></div>
+  <div class="list" id="list"><div class="empty">Загружаю группы…</div></div>
+  <div id="status" role="status"></div>
+</main>
+<script>
+(function(){
+"use strict";
+const DB="https://seven-deeds-default-rtdb.europe-west1.firebasedatabase.app";
+const BASE="https://dzhos7465-dotcom.github.io/krug/";
+const LEGACY=[{g:"g4",path:"planer4",url:BASE+"g4/"},{g:"g5",path:"planer5",url:BASE+"g5/"},{g:"g6",path:"planer6",url:BASE+"g6/"}];
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const obj=v=>v&&typeof v==="object"?v:{};
+const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+const get=p=>fetch(DB+"/"+p+".json?t="+Date.now(),{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()});
+const put=(p,b)=>fetch(DB+"/"+p+".json",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()});
+let groups=[],open=null,timer;
+function say(t){const s=$("status");s.textContent=t;s.classList.add("on");clearTimeout(timer);timer=setTimeout(()=>s.classList.remove("on"),3500)}
+function fmt(d){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(d||"");if(!m)return"дата не задана";return new Date(+m[1],m[2]-1,+m[3]).toLocaleDateString("ru-RU",{day:"numeric",month:"long",year:"numeric"})}
+function norm(c){c=obj(c);return{title:c.title||"",start:c.start||"",tasks:Object.values(obj(c.tasks)).filter(t=>t&&t.id),members:Object.values(obj(c.members)).filter(m=>m&&m.id),focus:obj(c.focus)}}
+async function load(){
+  try{
+    const shallow=await fetch(DB+"/planers.json?shallow=true&t="+Date.now()).then(r=>r.ok?r.json():null).catch(()=>null);
+    const ids=Object.keys(obj(shallow));
+    const list=[...LEGACY,...ids.map(g=>({g,path:"planers/"+g,url:BASE+"p/?g="+g}))];
+    const cfgs=await Promise.all(list.map(x=>get(x.path+"/config").catch(()=>null)));
+    groups=list.map((x,i)=>({...x,cfg:cfgs[i]?norm(cfgs[i]):null})).filter(x=>x.cfg);
+    render();
+  }catch(e){$("list").innerHTML='<div class="empty">Не получилось загрузить группы. Проверь интернет и обнови страницу.</div>'}
+}
+function card(x){
+  const c=x.cfg;
+  return `<div class="glass grp" data-g="${esc(x.g)}">
+    <div class="top"><h2>${esc(c.title||"Без названия")}</h2><span class="meta">старт ${esc(fmt(c.start))} · ${c.tasks.length} дел · ${c.members.length} участниц</span></div>
+    <div class="names">${c.members.map(m=>esc(m.name)).join(" · ")||'<span class="meta">участниц пока нет</span>'}</div>
+    <div class="link">${esc(x.url)}</div>
+    <div class="row">
+      <button class="btn" data-copy="${esc(x.url)}">Скопировать ссылку</button>
+      <a class="btn" href="${esc(x.url)}" target="_blank" rel="noopener">Открыть</a>
+      <button class="btn ${open===x.g?"main":""}" data-edit="${esc(x.g)}">${open===x.g?"Свернуть":"Изменить"}</button>
+    </div>
+    ${open===x.g?editor(c,x.g):""}
+  </div>`;
+}
+function rows(arr,kind,ph,max){return arr.map(t=>`<div class="trow" data-id="${esc(t.id)}"><input maxlength="${max}" placeholder="${ph}" value="${esc(kind==="t"?t.t:t.name)}"><button type="button" class="btn" data-del="1" aria-label="Убрать">×</button></div>`).join("")}
+function editor(c,g){
+  return `<div class="ed glass" data-ed="${esc(g)}">
+    <label>Название<input class="fTitle" maxlength="60" value="${esc(c.title)}"></label>
+    <label>Дата старта (день 1)<input class="fStart" type="date" value="${esc(c.start)}"></label>
+    <div class="sect"><b>Дела дня</b><div class="tl">${rows(c.tasks,"t","Дело",60)}</div><div><button type="button" class="btn" data-add="t">+ Дело</button></div></div>
+    <div class="sect"><b>Участницы</b><div class="ml">${rows(c.members,"m","Имя",24)}</div><div><button type="button" class="btn" data-add="m">+ Участница</button></div></div>
+    <details><summary>Фокус дня (по желанию) — заполнено ${Object.values(c.focus).filter(Boolean).length} из 30</summary>
+      <div class="focus">${Array.from({length:30},(_,i)=>`<label><span>День ${i+1}</span><textarea data-day="${i+1}" maxlength="200">${esc(c.focus[i+1]||"")}</textarea></label>`).join("")}</div>
+    </details>
+    <div class="row"><button type="button" class="btn main" data-save="${esc(g)}">Сохранить</button>${g.startsWith("g")?"":`<button type="button" class="btn warn" data-remove="${esc(g)}">Удалить группу</button>`}</div>
+  </div>`;
+}
+function render(){$("list").innerHTML=groups.length?groups.map(card).join(""):'<div class="empty">Групп пока нет.</div>'}
+function collect(ed,old){
+  const tasks=[...ed.querySelectorAll(".tl .trow")].map(r=>({id:r.dataset.id,t:r.querySelector("input").value.trim()})).filter(t=>t.t);
+  const members=[...ed.querySelectorAll(".ml .trow")].map(r=>({id:r.dataset.id,name:r.querySelector("input").value.trim().slice(0,24)})).filter(m=>m.name);
+  const focus={};ed.querySelectorAll("textarea[data-day]").forEach(t=>{const v=t.value.trim();if(v)focus[t.dataset.day]=v});
+  return{title:ed.querySelector(".fTitle").value.trim()||"Планер 30 дней",start:ed.querySelector(".fStart").value||(old&&old.start)||"",tasks,members,focus};
+}
+function newForm(){
+  const tpl=groups[0]?groups[0].cfg:{tasks:[]};
+  const today=new Date();const d=today.getFullYear()+"-"+String(today.getMonth()+1).padStart(2,"0")+"-"+String(today.getDate()).padStart(2,"0");
+  $("newBox").innerHTML=`<div class="glass ed" data-ed="__new" style="margin-bottom:22px">
+    <h2>Новая группа</h2>
+    <label>Название<input class="fTitle" maxlength="60" value="Планер 30 дней"></label>
+    <label>Дата старта (день 1)<input class="fStart" type="date" value="${d}"></label>
+    <div class="sect"><b>Дела дня</b><span class="meta">Взяты из группы «${esc(groups[0]?groups[0].cfg.title:"")}» — поправь, если нужно</span><div class="tl">${rows(tpl.tasks.map(t=>({id:t.id,t:t.t})),"t","Дело",60)}</div><div><button type="button" class="btn" data-add="t">+ Дело</button></div></div>
+    <div class="sect"><b>Участницы</b><div class="ml"></div><div><button type="button" class="btn" data-add="m">+ Участница</button></div></div>
+    <details><summary>Фокус дня (по желанию)</summary><div class="focus">${Array.from({length:30},(_,i)=>`<label><span>День ${i+1}</span><textarea data-day="${i+1}" maxlength="200"></textarea></label>`).join("")}</div></details>
+    <div class="row"><button type="button" class="btn main" data-create="1">Создать группу</button><button type="button" class="btn" data-cancel="1">Отмена</button></div>
+  </div>`;
+  const ml=$("newBox").querySelector(".ml");for(let i=0;i<3;i++)addRow(ml,"m");
+  ml.querySelector("input").focus();
+}
+function addRow(box,kind){const r=document.createElement("div");r.className="trow";r.dataset.id=uid(kind);r.innerHTML=`<input maxlength="${kind==="t"?60:24}" placeholder="${kind==="t"?"Дело":"Имя"}"><button type="button" class="btn" data-del="1" aria-label="Убрать">×</button>`;box.appendChild(r);return r}
+document.addEventListener("click",async ev=>{
+  const b=ev.target.closest("button");if(!b)return;
+  if(b.id==="addGroup"){newForm();return}
+  if(b.dataset.cancel){$("newBox").innerHTML="";return}
+  if(b.dataset.copy){try{await navigator.clipboard.writeText(b.dataset.copy);say("Ссылка скопирована")}catch(e){prompt("Скопируй ссылку:",b.dataset.copy)}return}
+  if(b.dataset.edit){open=open===b.dataset.edit?null:b.dataset.edit;render();return}
+  if(b.dataset.add){const ed=b.closest("[data-ed]");addRow(ed.querySelector(b.dataset.add==="t"?".tl":".ml"),b.dataset.add).querySelector("input").focus();return}
+  if(b.dataset.del){if(b.dataset.armed){b.closest(".trow").remove()}else{b.dataset.armed=1;b.textContent="Точно?"}return}
+  if(b.dataset.save){
+    const x=groups.find(g=>g.g===b.dataset.save);const plan=collect(b.closest("[data-ed]"),x.cfg);
+    b.disabled=true;try{await put(x.path+"/config",plan);x.cfg=norm(plan);say("Сохранено — у учениц обновится само");render()}catch(e){say("Не сохранилось. Проверь интернет.")}b.disabled=false;return}
+  if(b.dataset.create){
+    const plan=collect(b.closest("[data-ed]"));
+    if(!plan.members.length){say("Добавь хотя бы одно имя");return}
+    if(!plan.tasks.length){say("Добавь хотя бы одно дело");return}
+    const g=uid("k").slice(0,20);b.disabled=true;
+    try{await put("planers/"+g+"/config",plan);$("newBox").innerHTML="";groups.push({g,path:"planers/"+g,url:BASE+"p/?g="+g,cfg:norm(plan)});open=null;render();say("Группа создана — скопируй ссылку и отправь ученицам")}
+    catch(e){b.disabled=false;say("Не получилось создать группу. Проверь интернет.")}return}
+  if(b.dataset.remove){
+    if(!b.dataset.armed){b.dataset.armed=1;b.textContent="Точно удалить? Ссылка перестанет работать";return}
+    const x=groups.find(g=>g.g===b.dataset.remove);
+    try{await put(x.path+"/config",null);groups=groups.filter(g=>g!==x);open=null;render();say("Группа удалена")}catch(e){say("Не получилось удалить.")}return}
+});
+load();
+})();
+</script>
+</body>
+</html>
